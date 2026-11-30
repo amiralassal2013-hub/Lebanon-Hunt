@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Mount Lebanon Cedar Reserve — FX Impact M4 Hunt</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      overflow: hidden; background: #0c120d; color: #eef2ea;
+      font-family: system-ui, -apple-system, sans-serif; touch-action: none;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+
+    #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+    .panel {
+      position: absolute; background: rgba(12, 18, 13, 0.62);
+      border: 1px solid rgba(180, 200, 165, 0.22); backdrop-filter: blur(6px);
+      border-radius: 10px; padding: 8px 12px; font-size: 12px; line-height: 1.4;
+    }
+    #top-left { top: 10px; left: 10px; }
+    #top-right { top: 10px; right: 10px; text-align: right; max-width: 210px; }
+    #bottom-right { bottom: 10px; right: 10px; text-align: right; min-width: 185px; }
+    #bottom-left { bottom: 10px; left: 10px; font-size: 11px; opacity: 0.85; }
+    .accent { color: #d88a4a; font-weight: 700; }
+    .green { color: #8fd17a; font-weight: 600; }
+    .muted { color: #a7b3a2; font-size: 10px; }
+
+    #pause-btn {
+      position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+      z-index: 12; pointer-events: auto; background: rgba(12,18,13,0.72);
+      color: #eef2ea; border: 1px solid rgba(180,200,165,0.3); border-radius: 8px;
+      padding: 6px 12px; font-size: 12px; display: none;
+    }
+
+    #crosshair {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 14px; height: 14px; opacity: 0.75;
+    }
+    #crosshair::before, #crosshair::after { content: ""; position: absolute; background: rgba(255,255,255,0.85); }
+    #crosshair::before { left: 6px; top: 0; width: 2px; height: 14px; }
+    #crosshair::after { top: 6px; left: 0; width: 14px; height: 2px; }
+
+    #scope-overlay {
+      position: fixed; inset: 0; pointer-events: none; display: none; z-index: 4;
+      background: radial-gradient(circle at center, transparent 34%, rgba(0,0,0,0.97) 36%);
+    }
+    #scope-ring {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 68vmin; height: 68vmin; border-radius: 50%;
+      border: 4px solid #151515; box-shadow: inset 0 0 35px rgba(0,0,0,0.85);
+    }
+    #scope-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #scope-readout {
+      position: absolute; bottom: 16%; left: 50%; transform: translateX(-50%);
+      font-family: monospace; font-size: 12px; color: #b7ff9e;
+      background: rgba(0,0,0,0.5); padding: 2px 8px; border-radius: 4px;
+    }
+
+    #mobile-controls { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
+    #joy-zone {
+      position: absolute; bottom: 26px; left: 22px; width: 126px; height: 126px;
+      border-radius: 50%; background: rgba(255,255,255,0.08);
+      border: 2px solid rgba(255,255,255,0.22); pointer-events: auto; touch-action: none;
+    }
+    #joy-knob {
+      position: absolute; left: 50%; top: 50%; width: 50px; height: 50px;
+      transform: translate(-50%, -50%); border-radius: 50%;
+      background: rgba(216,138,74,0.75); border: 2px solid #fff; pointer-events: none;
+    }
+    .touch-btn {
+      position: absolute; pointer-events: auto; touch-action: none;
+      border-radius: 50%; border: 2px solid rgba(255,255,255,0.35);
+      background: rgba(16, 23, 17, 0.72); color: #fff; font-weight: 700; font-size: 12px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .touch-btn:active, .touch-btn.active { background: rgba(216,138,74,0.85); color: #111; }
+    #btn-fire { bottom: 34px; right: 26px; width: 76px; height: 76px; background: rgba(196, 62, 43, 0.82); font-size: 14px; }
+    #btn-scope { bottom: 122px; right: 26px; width: 60px; height: 60px; }
+    #btn-crouch { bottom: 34px; right: 114px; width: 56px; height: 56px; font-size: 11px; }
+    #btn-reload { bottom: 104px; right: 100px; width: 52px; height: 52px; font-size: 11px; }
+    #btn-breath { bottom: 170px; right: 98px; width: 54px; height: 54px; font-size: 10px; display: none; }
+    #btn-zoom-in { bottom: 194px; right: 28px; width: 46px; height: 46px; display: none; }
+    #btn-zoom-out { bottom: 248px; right: 28px; width: 46px; height: 46px; display: none; }
+
+    #menu {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at center, rgba(19,29,20,0.82), rgba(7,11,8,0.95));
+      z-index: 20; padding: 16px;
+    }
+    #menu-card {
+      max-width: 500px; width: 100%; padding: 22px 24px; border-radius: 14px;
+      background: rgba(16, 23, 17, 0.94); border: 1px solid rgba(216,138,74,0.35); text-align: center;
+    }
+    #menu-card h1 { font-size: 21px; margin-bottom: 8px; }
+    #menu-card p { font-size: 13px; color: #b9c5b4; margin-bottom: 14px; line-height: 1.45; }
+    .controls-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; text-align: left;
+      font-size: 12px; background: rgba(0,0,0,0.3); padding: 12px; border-radius: 8px; margin-bottom: 16px;
+    }
+    button#start-btn {
+      cursor: pointer; border: none; padding: 12px 28px; border-radius: 8px; font-size: 15px;
+      font-weight: 700; background: #d88a4a; color: #121510;
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <div id="top-left" class="panel">
+      <div><span class="green">Mount Lebanon Forest</span> · 1,680m</div>
+      <div>Bagged: <span id="score" class="accent">0</span> | Flock: <span id="flock-count">0</span></div>
+      <div>Wind: <span id="wind-info">1.8 m/s ENE</span></div>
+    </div>
+    <div id="top-right" class="panel">
+      <div>Poly Haven Live</div>
+      <div id="ph-status" class="muted">Connecting...</div>
+    </div>
+    <div id="bottom-left" class="panel">
+      <div><span id="stance">Standing</span> · <span id="noise-lvl">Quiet</span></div>
+    </div>
+    <div id="bottom-right" class="panel">
+      <div><span class="accent">FX IMPACT M4</span> · .22</div>
+      <div>Mag: <span id="ammo">18</span>/18 | <span id="zoom-lvl">1x</span></div>
+      <div class="muted"><span id="bottle-bar">250</span> bar · Reg 135</div>
+    </div>
+    <div id="crosshair"></div>
+  </div>
+
+  <button id="pause-btn">Pause</button>
+
+  <div id="mobile-controls">
+    <div id="joy-zone"><div id="joy-knob"></div></div>
+    <button id="btn-fire" class="touch-btn">FIRE</button>
+    <button id="btn-scope" class="touch-btn">SCOPE</button>
+    <button id="btn-crouch" class="touch-btn">CROUCH</button>
+    <button id="btn-reload" class="touch-btn">RLD</button>
+    <button id="btn-breath" class="touch-btn">STEADY</button>
+    <button id="btn-zoom-in" class="touch-btn">Z+</button>
+    <button id="btn-zoom-out" class="touch-btn">Z-</button>
+  </div>
+
+  <div id="scope-overlay">
+    <div id="scope-ring">
+      <svg id="scope-svg" viewBox="0 0 200 200">
+        <line x1="0" y1="100" x2="200" y2="100" stroke="#111" stroke-width="0.6" />
+        <line x1="100" y1="0" x2="100" y2="200" stroke="#111" stroke-width="0.6" />
+        <line x1="0" y1="100" x2="55" y2="100" stroke="#111" stroke-width="2.2" />
+        <line x1="145" y1="100" x2="200" y2="100" stroke="#111" stroke-width="2.2" />
+        <line x1="100" y1="145" x2="100" y2="200" stroke="#111" stroke-width="2.2" />
+        <circle cx="100" cy="100" r="1.1" fill="#ff3b30" />
+        <circle cx="80" cy="100" r="0.9" fill="#111" /><circle cx="90" cy="100" r="0.9" fill="#111" />
+        <circle cx="110" cy="100" r="0.9" fill="#111" /><circle cx="120" cy="100" r="0.9" fill="#111" />
+        <circle cx="100" cy="80" r="0.9" fill="#111" /><circle cx="100" cy="90" r="0.9" fill="#111" />
+        <circle cx="100" cy="110" r="0.9" fill="#111" /><circle cx="100" cy="120" r="0.9" fill="#111" />
+        <circle cx="100" cy="130" r="0.9" fill="#111" />
+      </svg>
+    </div>
+    <div id="scope-readout">RNG: --- m | 6.0x</div>
+  </div>
+
+  <div id="menu">
+    <div id="menu-card">
+      <h1>Mount Lebanon Forest Hunt</h1>
+      <p>
+        Rotate your phone horizontally and turn up sound! Stalk sparrows among Lebanese Cedars
+        with a regulated <strong>FX Impact M4 (.22 PCP)</strong>.
+      </p>
+      <div class="controls-grid">
+        <div><strong>Left Stick / WASD</strong> — Move</div>
+        <div><strong>Drag Right / Mouse</strong> — Aim</div>
+        <div><strong>SCOPE / RMB</strong> — Toggle Scope</div>
+        <div><strong>Z+ Z- / Wheel</strong> — 4x–16x Zoom</div>
+        <div><strong>FIRE / LMB</strong> — Shoot Pellet</div>
+        <div><strong>STEADY / Shift</strong> — Hold Breath</div>
+        <div><strong>CROUCH / C</strong> — Stealth Walk</div>
+        <div><strong>RLD / R</strong> — Reload Mag</div>
+      </div>
+      <button id="start-btn">Enter the Forest</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+
+    // ---------- 1. POLY HAVEN LIVE API ----------
+    const PH_API = 'https://api.polyhaven.com/files/';
+    async function fetchPH(id) {
+      const r = await fetch(PH_API + id);
+      if (!r.ok) throw new Error(id);
+      return r.json();
+    }
+    async function loadPH_HDRI(id, renderer, scene) {
+      const m = await fetchPH(id);
+      const url = m?.hdri?.['1k']?.hdr?.url || m?.hdri?.['2k']?.hdr?.url;
+      if (!url) throw new Error('no hdr');
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const hdr = await new RGBELoader().loadAsync(url);
+      const env = pmrem.fromEquirectangular(hdr).texture;
+      scene.environment = env;
+      scene.background = env;
+      scene.backgroundBlurriness = 0.04;
+      hdr.dispose(); pmrem.dispose();
+    }
+    async function loadPH_PBR(id, repeat = 1) {
+      const m = await fetchPH(id);
+      const tl = new THREE.TextureLoader();
+      const pick = (ks) => {
+        for (const k of ks) {
+          const e = m?.[k]?.['1k'];
+          if (e?.jpg?.url) return e.jpg.url;
+          if (e?.png?.url) return e.png.url;
+        }
+        return null;
+      };
+      const setup = (t, col) => {
+        if (!t) return null;
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(repeat, repeat);
+        if (col) t.colorSpace = THREE.SRGBColorSpace;
+        return t;
+      };
+      const [d, n, r] = [pick(['Diffuse', 'albedo', 'col']), pick(['nor_gl', 'Normal']), pick(['Rough', 'roughness'])];
+      const [map, normalMap, roughnessMap] = await Promise.all([
+        d ? tl.loadAsync(d).then(t => setup(t, true)) : null,
+        n ? tl.loadAsync(n).then(t => setup(t, false)) : null,
+        r ? tl.loadAsync(r).then(t => setup(t, false)) : null
+      ]);
+      return { map, normalMap, roughnessMap };
+    }
+    async function loadPH_Model(id) {
+      const m = await fetchPH(id);
+      const g = m?.gltf?.['1k']?.gltf || m?.gltf?.['2k']?.gltf;
+      if (!g?.url) throw new Error('no gltf');
+      const base = g.url.slice(0, g.url.lastIndexOf('/') + 1);
+      const inc = g.include || {};
+      const mgr = new THREE.LoadingManager();
+      mgr.setURLModifier((u) => {
+        if (u.startsWith(base)) {
+          const rel = u.slice(base.length);
+          if (inc[rel]?.url) return inc[rel].url;
+        }
+        for (const [k, v] of Object.entries(inc)) if (u.endsWith(k) && v?.url) return v.url;
+        return u;
+      });
+      const gltf = await new GLTFLoader(mgr).loadAsync(g.url);
+      gltf.scene.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+      return gltf.scene;
+    }
+
+    // ---------- 2. PROCEDURAL FOREST AUDIO ----------
+    class ForestAudio {
+      constructor() { this.ctx = null; this.started = false; }
+      init() {
+        if (this.started) { if (this.ctx?.state === 'suspended') this.ctx.resume(); return; }
+        const AC = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AC();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0.78;
+        this.master.connect(this.ctx.destination);
+
+        const len = Math.floor(this.ctx.sampleRate * 3);
+        const buf = this.ctx.createBuffer(2, len, this.ctx.sampleRate);
+        for (let ch = 0; ch < 2; ch++) {
+          const d = buf.getChannelData(ch);
+          let last = 0;
+          for (let i = 0; i < len; i++) { last = (last + 0.03 * (Math.random() * 2 - 1)) / 1.03; d[i] = last * 2.8; }
+        }
+        this.noiseBuf = buf;
+
+        // Wind & grass rustle
+        const ws = this.ctx.createBufferSource(); ws.buffer = buf; ws.loop = true;
+        this.wFilter = this.ctx.createBiquadFilter(); this.wFilter.type = 'bandpass'; this.wFilter.frequency.value = 340; this.wFilter.Q.value = 1.4;
+        this.wGain = this.ctx.createGain(); this.wGain.gain.value = 0.14;
+        ws.connect(this.wFilter).connect(this.wGain).connect(this.master); ws.start();
+
+        const gs = this.ctx.createBufferSource(); gs.buffer = buf; gs.loop = true;
+        const gf = this.ctx.createBiquadFilter(); gf.type = 'highpass'; gf.frequency.value = 2100;
+        this.gGain = this.ctx.createGain(); this.gGain.gain.value = 0.025;
+        gs.connect(gf).connect(this.gGain).connect(this.master); gs.start();
+
+        // Warm Mediterranean cicada bed
+        const osc = this.ctx.createOscillator(); osc.frequency.value = 4750;
+        const lfo = this.ctx.createOscillator(); lfo.frequency.value = 13.5;
+        const lg = this.ctx.createGain(); lg.gain.value = 0.008;
+        const bg = this.ctx.createGain(); bg.gain.value = 0.006;
+        lfo.connect(lg).connect(bg.gain); osc.connect(bg).connect(this.master);
+        osc.start(); lfo.start();
+        this.started = true;
+      }
+      updateWind(s) {
+        if (!this.started) return;
+        const t = this.ctx.currentTime;
+        this.wFilter.frequency.setTargetAtTime(220 + s * 520, t, 0.3);
+        this.wGain.gain.setTargetAtTime(0.06 + s * 0.22, t, 0.3);
+        this.gGain.gain.setTargetAtTime(0.008 + s * 0.05, t, 0.3);
+      }
+      playFootstep(crouch) {
+        if (!this.started) return;
+        const t = this.ctx.currentTime;
+        const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf;
+        const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = crouch ? 950 : 1450 + Math.random() * 400;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(crouch ? 0.045 : 0.11, t + 0.025);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        s.connect(f).connect(g).connect(this.master); s.start(t, Math.random() * 1.5, 0.2);
+      }
+      playAirRifleShot() {
+        if (!this.started) return;
+        const t = this.ctx.currentTime;
+        const h = this.ctx.createOscillator(); h.type = 'triangle';
+        h.frequency.setValueAtTime(920, t); h.frequency.exponentialRampToValueAtTime(160, t + 0.035);
+        const hg = this.ctx.createGain(); hg.gain.setValueAtTime(0.32, t); hg.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+        h.connect(hg).connect(this.master); h.start(t); h.stop(t + 0.045);
+
+        const a = this.ctx.createBufferSource(); a.buffer = this.noiseBuf;
+        const f = this.ctx.createBiquadFilter(); f.type = 'bandpass';
+        f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(520, t + 0.11);
+        const ag = this.ctx.createGain(); ag.gain.setValueAtTime(0.55, t); ag.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+        a.connect(f).connect(ag).connect(this.master); a.start(t, 0.1, 0.18);
+      }
+      playSideLeverCock() {
+        if (!this.started) return;
+        const t = this.ctx.currentTime;
+        [0, 0.11].forEach((off, i) => {
+          const o = this.ctx.createOscillator(); o.type = 'square';
+          o.frequency.setValueAtTime(i === 0 ? 1400 : 1850, t + off);
+          o.frequency.exponentialRampToValueAtTime(420, t + off + 0.025);
+          const g = this.ctx.createGain(); g.gain.setValueAtTime(0.08, t + off); g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.03);
+          o.connect(g).connect(this.master); o.start(t + off); o.stop(t + off + 0.035);
+        });
+      }
+      playPelletImpact(type, dist) {
+        if (!this.started) return;
+        const t = this.ctx.currentTime;
+        const att = Math.max(0.08, Math.min(1, 18 / Math.max(8, dist)));
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        if (type === 'rock') {
+          o.type = 'sine'; o.frequency.setValueAtTime(2200 + Math.random() * 500, t); o.frequency.exponentialRampToValueAtTime(750, t + 0.14);
+          g.gain.setValueAtTime(0.18 * att, t);
+        } else {
+          o.type = 'triangle'; o.frequency.setValueAtTime(type === 'hit' ? 260 : 190, t); o.frequency.exponentialRampToValueAtTime(65, t + 0.08);
+          g.gain.setValueAtTime((type === 'hit' ? 0.26 : 0.2) * att, t);
+        }
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+        o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.15);
+      }
+      playSparrowChirp(dist, pan) {
+        if (!this.started || dist > 75) return;
+        const t0 = this.ctx.currentTime;
+        const vol = Math.max(0.015, Math.min(0.22, (1 - dist / 75) * 0.22));
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, pan));
+        panner.connect(this.master);
+        const notes = Math.random() > 0.45 ? 2 : 1;
+        for (let i = 0; i < notes; i++) {
+          const t = t0 + i * 0.11;
+          const o = this.ctx.createOscillator();
+          const b = 3600 + Math.random() * 1100;
+          o.frequency.setValueAtTime(b, t);
+          o.frequency.exponentialRampToValueAtTime(b * 1.32, t + 0.035);
+          o.frequency.exponentialRampToValueAtTime(b * 0.88, t + 0.075);
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+          o.connect(g).connect(panner); o.start(t); o.stop(t + 0.09);
+        }
+      }
+      playWingFlutter(dist, pan) {
+        if (!this.started || dist > 50) return;
+        const t0 = this.ctx.currentTime;
+        const vol = Math.max(0.02, (1 - dist / 50) * 0.16);
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, pan));
+        panner.connect(this.master);
+        for (let i = 0; i < 4; i++) {
+          const t = t0 + i * 0.055;
+          const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf;
+          const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 650 + i * 90;
+          const g = this.ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+          s.connect(f).connect(g).connect(panner); s.start(t, Math.random(), 0.05);
+        }
+      }
+    }
+
+    // ---------- 3. LEBANESE FOREST ----------
+    function getTerrainHeight(x, z) {
+      const dist = Math.hypot(x, z);
+      const mask = Math.min(1, Math.max(0, (dist - 12) / 28));
+      const rolling = Math.sin(x * 0.035) * Math.cos(z * 0.03) * 3.8 + Math.sin(x * 0.08 + z * 0.06) * 1.1;
+      const terrace = Math.sin(z * 0.045 + x * 0.02) * 2.2;
+      const ridge = Math.max(0, (dist - 75) * 0.28);
+      return (rolling + terrace) * mask + ridge;
+    }
+
+    class LebaneseForest {
+      constructor(scene, renderer, onStatus) {
+        this.scene = scene; this.renderer = renderer; this.onStatus = onStatus;
+        this.perches = []; this.colliders = [];
+        this.grassUniforms = { uTime: { value: 0 }, uWind: { value: 0.4 } };
+
+        scene.background = new THREE.Color(0x9ab8c8);
+        scene.fog = new THREE.FogExp2(0x9db4aa, 0.0095);
+        scene.add(new THREE.HemisphereLight(0xd9ecff, 0x3b4029, 0.85));
+
+        const sun = new THREE.DirectionalLight(0xfff1d6, 2.3);
+        sun.position.set(55, 78, 35); sun.castShadow = true;
+        sun.shadow.mapSize.set(1024, 1024);
+        const d = 68;
+        Object.assign(sun.shadow.camera, { near: 5, far: 220, left: -d, right: d, top: d, bottom: -d });
+        sun.shadow.bias = -0.0005;
+        scene.add(sun);
+
+        this._buildTerrain();
+        this._buildCedars();
+        this._buildLimestone(
